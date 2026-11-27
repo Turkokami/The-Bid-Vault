@@ -5,7 +5,15 @@ import { db } from "@/lib/db";
 export const AUTH_COOKIE = "bid-vault-session";
 
 function getAuthSecret() {
-  return process.env.AUTH_SECRET || "bid-vault-dev-secret-change-me";
+  const secret = process.env.AUTH_SECRET;
+  if (secret && secret.length >= 32) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    // Never sign sessions with a guessable key in production.
+    throw new Error("AUTH_SECRET is missing or too short (needs 32+ characters).");
+  }
+  return "bid-vault-local-dev-only";
 }
 
 function createPasswordHash(password: string) {

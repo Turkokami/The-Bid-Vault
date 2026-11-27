@@ -142,6 +142,21 @@ type BidContext = {
   pastPerformance: string;
 };
 
+// Per-user daily cap on paid AI calls, so one account can't run up the Anthropic bill.
+const DAILY_AI_LIMIT = Number(process.env.BID_AI_DAILY_LIMIT || 40);
+const aiUsage = new Map<string, { day: string; count: number }>();
+
+function overDailyLimit(userId: string) {
+  const day = new Date().toISOString().slice(0, 10);
+  const entry = aiUsage.get(userId);
+  if (!entry || entry.day !== day) {
+    aiUsage.set(userId, { day, count: 1 });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > DAILY_AI_LIMIT;
+}
+
 export async function POST(request: Request) {
   // Require authentication — this route calls a paid external API
   const user = await getAuthenticatedUser();
@@ -149,6 +164,13 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Sign in to use the AI bid builder." },
       { status: 401 },
+    );
+  }
+
+  if (overDailyLimit(user.id)) {
+    return NextResponse.json(
+      { error: "You've reached today's AI limit. Please try again tomorrow." },
+      { status: 429 },
     );
   }
 
